@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -57,6 +58,17 @@ public interface StudentAttendanceRepository extends JpaRepository<StudentAttend
             @Param("from") LocalDate from,
             @Param("to") LocalDate to
     );
+
+    // ABCD 등급 보정용: 특정 날짜들의 출석(true) 횟수를 학생별로 집계
+    // (성탄절 등 주일이 아닌 예외 날짜 출석을 분자에서 빼기 위함. dates 가 비어있으면 호출하지 말 것)
+    @Query("""
+        SELECT sa.student.id, COUNT(sa)
+        FROM StudentAttendance sa
+        WHERE sa.status = true
+          AND sa.date IN :dates
+        GROUP BY sa.student.id
+    """)
+    List<Object[]> countPresentByStudentOnDates(@Param("dates") Collection<LocalDate> dates);
 
     //대시보드용
     @Query("""

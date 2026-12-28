@@ -3,7 +3,7 @@ import type {ClassroomSummary, Sheet, StudentAttendance} from '../../constants/t
 import {apiFetch} from '../../hooks/api.ts';
 import {StudentAttendanceRow} from '../../components/attendance/StudentAttendanceRow.tsx';
 import {DateSelector} from '../../components/common/DateSelector.tsx';
-import {getMostRecentSunday, snapToSunday} from '../../util/dateUtils.tsx';
+import {getMostRecentSunday, snapToSunday, isAttendanceDate} from '../../util/dateUtils.tsx';
 import BackButton from '../../components/common/BackButton.tsx';
 import '../attendance/ClassroomSheet.css';
 
@@ -163,7 +163,7 @@ const AdminAttendanceEdit = () => {
             </div>
 
             <DateSelector selectedDate={selectedDate} onChange={(d) => {
-                if (new Date(d + 'T12:00:00').getDay() !== 0) {
+                if (!isAttendanceDate(d)) {
                     alert('일요일만 선택이 가능합니다.');
                     setSelectedDate(snapToSunday(d));
                 } else {

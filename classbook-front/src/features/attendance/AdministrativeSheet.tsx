@@ -3,7 +3,7 @@ import {useAttendance} from "../../hooks/useAttendance.ts";
 import {TeacherReportRow} from "../../components/attendance/TeacherReportRow.tsx";
 import {TeacherAttendanceRow} from "../../components/attendance/TeacherAttendanceRow.tsx";
 import {DateSelector} from "../../components/common/DateSelector.tsx";
-import { getMostRecentSunday, snapToSunday } from "../../util/dateUtils.tsx";
+import { getInitialAttendanceDate, snapToSunday, isSaveExtraDate, isAttendanceDate } from "../../util/dateUtils.tsx";
 import BackButton from "../../components/common/BackButton.tsx";
 
 const AdministrativeSheet = () => {
@@ -25,15 +25,17 @@ const AdministrativeSheet = () => {
         serverOffsetMs
     } = useAttendance({
         apiEndpoint: `/api/attendances/sheet?teacherId=${teacherId}`,
-        initialDate: getMostRecentSunday()
+        initialDate: getInitialAttendanceDate()
     });
 
     const todayStr = new Date().toLocaleDateString('en-CA');
+    // 성탄절 등 예외 날짜는 요일/마감시간 제한 없이 당일이면 저장 가능
+    const extraDate = isSaveExtraDate(selectedDate);
     // 서버 시각 기준 당일 14:00 까지만 저장/수정 허용
     const cutoffMs = new Date(`${selectedDate}T14:00:00+09:00`).getTime();
-    const afterCutoff = Date.now() + (serverOffsetMs ?? 0) >= cutoffMs;
+    const afterCutoff = !extraDate && Date.now() + (serverOffsetMs ?? 0) >= cutoffMs;
     const isLocked =
-        new Date().getDay() !== 0 ||
+        (!extraDate && new Date().getDay() !== 0) ||
         selectedDate !== todayStr ||
         afterCutoff;
 
@@ -67,7 +69,7 @@ const AdministrativeSheet = () => {
             <DateSelector
                 selectedDate={selectedDate}
                 onChange={(d) => {
-                    if (new Date(d + 'T12:00:00').getDay() !== 0) {
+                    if (!isAttendanceDate(d)) {
                         alert('일요일만 선택이 가능합니다.');
                         setSelectedDate(snapToSunday(d));
                     } else {

@@ -41,3 +41,18 @@ export const snapToSaturday = (date: string): string => {
     d.setDate(d.getDate() - (dayOfWeek + 1));
     return d.toLocaleDateString('en-CA');
 };
+// 주일(일요일)이 아니어도 출석부를 쓸 수 있는 예외 날짜 (성탄절 등 특별예배).
+// 백엔드 AttendanceService.SAVE_EXTRA_DATES 와 같은 목록을 유지해야 함.
+export const SAVE_EXTRA_DATES: readonly string[] = ['2026-12-25'];
+
+export const isSaveExtraDate = (date: string): boolean => SAVE_EXTRA_DATES.includes(date);
+
+// 출석부에서 선택 가능한 날짜인지 (주일이거나 예외 날짜)
+export const isAttendanceDate = (date: string): boolean =>
+    isSaveExtraDate(date) || new Date(date + 'T12:00:00').getDay() === 0;
+
+// 출석부 진입 시 기본 날짜. 오늘이 예외 날짜(성탄절 등)면 오늘, 아니면 가장 최근 주일.
+export const getInitialAttendanceDate = (): string => {
+    const today = new Date().toLocaleDateString('en-CA');
+    return isSaveExtraDate(today) ? today : getMostRecentSunday();
+};

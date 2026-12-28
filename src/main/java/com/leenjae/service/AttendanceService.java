@@ -1,6 +1,7 @@
 package com.leenjae.service;
 
 import com.leenjae.domain.*;
+import com.leenjae.util.AttendanceDates;
 import com.leenjae.dto.AttendanceDto;
 import com.leenjae.dto.StudentDto;
 import com.leenjae.dto.TeacherDto;
@@ -31,6 +32,9 @@ public class AttendanceService {
     // 출석 저장 마감 정책: 주일 당일 한국시각 14:00 까지 무제한 저장/수정 허용
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
     private static final LocalTime SAVE_CUTOFF = LocalTime.of(14, 0);
+
+    // 예외 날짜(성탄절 등) 목록과 판정은 com.leenjae.util.AttendanceDates 에서 관리한다.
+
 
     private final ClassroomRepository classroomRepository;
     private final StudentRepository studentRepository;
@@ -245,6 +249,11 @@ public class AttendanceService {
             // 당일 14:00 까지는 몇 번이든 저장/수정 허용. 이후에는 잠금.
             if (!LocalTime.now(KST).isBefore(SAVE_CUTOFF)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "오후 2시 이후에는 저장할 수 없습니다.");
+            }
+        } else if (AttendanceDates.isSaveExtraDate(date)) {
+            // 예외 날짜(성탄절 등): 당일에만 저장 허용, 시간 마감은 적용하지 않음
+            if (!date.equals(today)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "저장은 당일에만 가능합니다.");
             }
         } else {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "주일 또는 토요일만 출석 제출이 가능합니다.");
@@ -555,9 +564,9 @@ public class AttendanceService {
             // 선생님이 호출한 경우: 특정 반만 조회
             rawData = studentAttendanceRepository.getRawCumulativeStatsByClassroom(grade, classNo, startDate, endDate);
         }
-        // 일요일 출석만 남김 (토요일 찬양팀 등 혼입 제거). 학생정보만 있는 null-date row는 유지
+        // 주일 + 예외 날짜(성탄절 등)만 남김 (토요일 찬양팀 혼입 제거). 학생정보만 있는 null-date row는 유지
         rawData = rawData.stream()
-                .filter(r -> r.attendanceDate() == null || r.attendanceDate().getDayOfWeek() == DayOfWeek.SUNDAY)
+                .filter(r -> r.attendanceDate() == null || AttendanceDates.isCumulativeDate(r.attendanceDate()))
                 .toList();
         // 전체 날짜 중에서 null이 아닌 것만 'MM/dd' 포맷으로 추출 후 중복 제거 & 정렬 (headerDates)
         List<String> headerDates = rawData.stream()
@@ -611,9 +620,9 @@ public class AttendanceService {
 
         List<AttendanceDto.RawCumulativeStats> rawData =
                 studentAttendanceRepository.getRawCumulativeStatsForNewFriends(startDate, endDate);
-        // 일요일 출석만 (토요일 찬양팀 등 제외), 학생정보만 있는 null-date row는 유지
+        // 주일 + 예외 날짜만 (토요일 찬양팀 제외), 학생정보만 있는 null-date row는 유지
         rawData = rawData.stream()
-                .filter(r -> r.attendanceDate() == null || r.attendanceDate().getDayOfWeek() == DayOfWeek.SUNDAY)
+                .filter(r -> r.attendanceDate() == null || AttendanceDates.isCumulativeDate(r.attendanceDate()))
                 .toList();
 
         List<String> headerDates = rawData.stream()
@@ -659,9 +668,9 @@ public class AttendanceService {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("MM/dd");
 
         List<TeacherAttendance> records = teacherAttendanceRepository.findByDateBetween(startDate, endDate);
-        // 일요일 출석만 (토요일 등 제외)
+        // 주일 + 예외 날짜만 (토요일 등 제외)
         records = records.stream()
-                .filter(r -> r.getDate().getDayOfWeek() == DayOfWeek.SUNDAY)
+                .filter(r -> AttendanceDates.isCumulativeDate(r.getDate()))
                 .toList();
 
         List<String> headerDates = records.stream()
