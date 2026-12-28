@@ -16,6 +16,7 @@ import com.leenjae.repository.StudentHistoryRepository;
 import com.leenjae.repository.StudentRepository;
 import com.leenjae.repository.TeacherRepository;
 import com.leenjae.repository.TeacherReportRepository;
+import com.leenjae.util.AttendanceDates;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,18 @@ public class AdminService {
         Map<Long, Long> presentCount = new HashMap<>();
         for (Object[] row : studentAttendanceRepository.countPresentByStudentBetween(yearStart, today)) {
             presentCount.put((Long) row[0], (Long) row[1]);
+        }
+
+        // 성탄절 등 '주일이 아닌' 예외 날짜 출석은 ABCD 분자에서 제외한다.
+        // 분모를 주일 수로만 세기 때문에, 빼지 않으면 그날 온 학생의 출석률이 부풀려진다.
+        // (예외 날짜가 마침 주일이면 정상 주일 출석이므로 그대로 둔다 → nonSundayExtraDatesBetween 이 걸러줌)
+        Set<LocalDate> excluded = AttendanceDates.nonSundayExtraDatesBetween(yearStart, today);
+        if (!excluded.isEmpty()) {
+            for (Object[] row : studentAttendanceRepository.countPresentByStudentOnDates(excluded)) {
+                Long studentId = (Long) row[0];
+                long extra = (Long) row[1];
+                presentCount.computeIfPresent(studentId, (id, cnt) -> Math.max(0, cnt - extra));
+            }
         }
 
         return studentRepository.findAllForExport().stream()

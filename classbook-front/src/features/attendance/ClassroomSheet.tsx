@@ -4,7 +4,7 @@ import { TeacherReportRow } from "../../components/attendance/TeacherReportRow.t
 import { useAttendance } from "../../hooks/useAttendance.ts";
 import { StudentAttendanceRow } from "../../components/attendance/StudentAttendanceRow.tsx";
 import { DateSelector } from "../../components/common/DateSelector.tsx";
-import { getMostRecentSunday, snapToSunday } from "../../util/dateUtils.tsx";
+import { getInitialAttendanceDate, snapToSunday, isSaveExtraDate, isAttendanceDate } from "../../util/dateUtils.tsx";
 import BackButton from "../../components/common/BackButton.tsx";
 import './ClassroomSheet.css';
 import {ClassroomCumulativeStatisticsModal} from "../../components/attendance/ClassroomCumulativeStatisticsModal.tsx";
@@ -27,7 +27,7 @@ const ClassroomSheet = () => {
         loading, serverOffsetMs, refreshStudents
     } = useAttendance({
         apiEndpoint: `/api/attendances/sheet?grade=${grade}&classNo=${classNo}`,
-        initialDate: getMostRecentSunday()
+        initialDate: getInitialAttendanceDate()
     });
 
     // 이 반으로 새친구 등록 → 출석부 명단만 갱신 (저장 전 체크는 유지)
@@ -49,11 +49,13 @@ const ClassroomSheet = () => {
     };
 
     const todayStr = new Date().toLocaleDateString('en-CA');
+    // 성탄절 등 예외 날짜는 요일/마감시간 제한 없이 당일이면 저장 가능
+    const extraDate = isSaveExtraDate(selectedDate);
     // 서버 시각 기준 당일 14:00 까지 무제한 저장/수정 허용, 이후 잠금
     const cutoffMs = new Date(`${selectedDate}T14:00:00+09:00`).getTime();
-    const afterCutoff = Date.now() + (serverOffsetMs ?? 0) >= cutoffMs;
+    const afterCutoff = !extraDate && Date.now() + (serverOffsetMs ?? 0) >= cutoffMs;
     const isLocked =
-        new Date().getDay() !== 0 ||
+        (!extraDate && new Date().getDay() !== 0) ||
         selectedDate !== todayStr ||
         afterCutoff;
 
@@ -103,7 +105,7 @@ const ClassroomSheet = () => {
             </div>
 
             <DateSelector selectedDate={selectedDate} onChange={(d) => {
-                if (new Date(d + 'T12:00:00').getDay() !== 0) {
+                if (!isAttendanceDate(d)) {
                     alert('일요일만 선택이 가능합니다.');
                     setSelectedDate(snapToSunday(d));
                 } else {

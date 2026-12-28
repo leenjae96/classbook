@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useState} from 'react';
 import type {Sheet, StudentAttendance, TeacherAttendance, TeacherReport} from "../constants/types.tsx";
 import {apiFetch} from "./api.ts";
+import {isSaveExtraDate} from "../util/dateUtils.tsx";
 
 // API 호출 함수가 prop으로 들어오거나, URL이 들어오도록 설계
 interface UseAttendanceProps {
@@ -118,16 +119,20 @@ export const useAttendance = ({apiEndpoint, initialDate}: UseAttendanceProps) =>
 
     // 4. 제출 (서버로 POST)
     const submitAttendance = useCallback(async () => {
-        if (new Date(selectedDate).getDay() !== 0) {
+        // 성탄절 등 특별예배는 일요일이 아니어도 저장 허용 (백엔드 SAVE_EXTRA_DATES 와 같은 목록)
+        const isExtraDate = isSaveExtraDate(selectedDate);
+        if (!isExtraDate && new Date(selectedDate).getDay() !== 0) {
             alert('일요일만 출석 제출이 가능해요.');
             return;
         }
         // 주금새(예배/금요/새벽)는 미입력이어도 저장 허용 — 1부 선생님이 2부 아이들 출석만 저장하는 경우가 있음
-        // 서버 시각 기준 당일 14:00 마감 (선제 차단; 백엔드도 동일하게 검증)
-        const cutoffMs = new Date(`${selectedDate}T14:00:00+09:00`).getTime();
-        if (Date.now() + (serverOffsetMs ?? 0) >= cutoffMs) {
-            alert('오후 2시가 지나 저장할 수 없습니다.');
-            return;
+        // 서버 시각 기준 당일 14:00 마감 (선제 차단; 백엔드도 동일하게 검증). 예외 날짜는 마감 없음
+        if (!isExtraDate) {
+            const cutoffMs = new Date(`${selectedDate}T14:00:00+09:00`).getTime();
+            if (Date.now() + (serverOffsetMs ?? 0) >= cutoffMs) {
+                alert('오후 2시가 지나 저장할 수 없습니다.');
+                return;
+            }
         }
 
         try {
